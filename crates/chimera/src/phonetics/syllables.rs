@@ -288,6 +288,12 @@ pub trait FrontEnd {
     fn claims(&self, _word: &str) -> bool {
         true
     }
+    /// Whether a word no front end claimed may retry without its trailing number ("Hola2" as
+    /// "Hola", then skip the 2), Speak's numeric filtering. Spanish alone does this: English,
+    /// Turkish and Finnish must read their text as they did before.
+    fn digit_suffix_recovery(&self) -> bool {
+        false
+    }
     /// One word → its syllables (the router marks the last as the word's end).
     fn word(&self, word: &str) -> Vec<Syllable>;
     /// The same, knowing the word of this front end just before it in the phrase, for a language
@@ -359,6 +365,11 @@ impl<W: WordSource> FrontEnd for Spanish<'_, W> {
     fn claims(&self, word: &str) -> bool {
         !word.chars().any(|c| is_pinyin_only(c) || c.is_ascii_digit())
     }
+    /// Speak filters digits after Spanish words ("Hola2"); this front end alone retries without
+    /// them, so English, Turkish and Finnish keep main's reading of "ǎn6".
+    fn digit_suffix_recovery(&self) -> bool {
+        true
+    }
     fn word(&self, tok: &str) -> Vec<Syllable> {
         // typed hyphens split syllables explicitly ("gra-cias"); otherwise the G2P decides
         let parts: Vec<&str> = tok.split('-').filter(|p| !p.is_empty()).collect();
@@ -425,16 +436,18 @@ fn lyric_tokens(text: &str, front_ends: &[&dyn FrontEnd]) -> Vec<Token> {
             i = j;
             continue;
         }
-        // A trailing number must not poison a word no numeric-aware front end can claim. Retry a
-        // shorter word ending just before the first digit ("Hola2" → Spanish "Hola", then skip 2),
-        // matching Speak's numeric filtering. Valid pinyin numbers never reach here: `Pinyin` claims
-        // them first. No backtracking is offered for words without digits (MIXed stays English).
+        // A trailing number must not poison a word the Spanish front end can claim. The Spanish
+        // front end alone retries a shorter word ending just before the first digit ("Hola2" →
+        // Spanish "Hola", then skip 2), matching Speak's numeric filtering. Other languages do
+        // not: "ǎn6" is English's "n" and nothing in Turkish or Finnish, as on main. Valid pinyin
+        // numbers never reach here: `Pinyin` claims them first. No backtracking is offered for
+        // words without digits (MIXed stays English).
         if let Some(first_digit) = (i..token_end).find(|&k| s[k].is_ascii_digit())
             && first_digit > i
         {
             let shorter: String = s[i..first_digit].iter().collect();
             for (k, f) in front_ends.iter().enumerate() {
-                if f.starts(c) && f.claims(&shorter) {
+                if f.starts(c) && f.digit_suffix_recovery() && f.claims(&shorter) {
                     out.push(Token::Word(k, shorter));
                     i = first_digit;
                     break;

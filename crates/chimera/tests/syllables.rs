@@ -227,3 +227,44 @@ fn a_declined_word_goes_to_the_next_front_end_and_nothing_is_lost() {
     let texts: Vec<String> = read_lyrics("MIXed", &[&Shouting, &English(&g2p)]).into_iter().map(|s| s.text).collect();
     assert!(texts.iter().all(|t| !t.starts_with('!')), "{texts:?}");
 }
+
+/// The digit-suffix retry is Speak's Spanish numeric filtering. English, Turkish and Finnish keep
+/// main's reading of a trailing number no front end can claim: "ǎn6" is English's letter name "n"
+/// ([ɛ n]) and nothing in Turkish or Finnish, not Mandarin's [ʔ a n].
+#[test]
+fn digit_suffix_recovery_stays_in_the_spanish_front_end() {
+    use chimera::phonetics::english::EnglishG2P;
+    use chimera::phonetics::mandarin::MandarinLexicon;
+    use chimera::phonetics::spanish::SpanishG2P;
+    use chimera::phonetics::syllables::{Lang, lyrics_in};
+    use std::io::Read;
+
+    // the CLI's English: the dictionary reads the leftover letter "n" as its name, [ɛ n]
+    let mut en = EnglishG2P::new();
+    let path = format!("{}/../../public/data/cmudict.txt.gz", env!("CARGO_MANIFEST_DIR"));
+    let gz = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(&gz[..]).read_to_string(&mut text).unwrap();
+    en.load_dict(&text);
+    let es = SpanishG2P::new();
+    let lex = MandarinLexicon::new();
+    let read = |text: &str, lang: Lang| match lang {
+        Lang::Es => lyrics_in(text, &es, &lex, lang),
+        _ => lyrics_in(text, &en, &lex, lang),
+    };
+
+    let n = read("ǎn6", Lang::En);
+    assert_eq!(n.len(), 1, "{n:?}");
+    assert_eq!(n[0].text, "n");
+    assert_eq!(n[0].nucleus.ipa, "ɛ");
+    assert_eq!(n[0].coda.iter().map(|s| s.ipa.as_str()).collect::<Vec<_>>(), ["n"]);
+    assert!(read("ǎn6", Lang::Tr).is_empty());
+    assert!(read("ǎn6", Lang::Fi).is_empty());
+
+    // Spanish keeps its own recovery, and numeric pinyin stays pinyin
+    let hola2 = read("Hola2", Lang::Es);
+    assert_eq!(hola2.len(), 2, "{hola2:?}");
+    assert_eq!(hola2[0].nucleus.ipa, "o");
+    assert_eq!(hola2[1].nucleus.ipa, "a");
+    assert_eq!(read("ni3", Lang::Es).len(), 1);
+}
