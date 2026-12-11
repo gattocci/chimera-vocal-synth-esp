@@ -589,3 +589,12 @@ fn render_notes_reads_lang_and_dialect_only_for_lyrics() {
     let stdout = chimera(&["render", "notes", &melody, &tmp("notes-en-dialect"), "male"]);
     assert!(stdout.contains("2 notes"), "{stdout}");
 }
+
+/// The lyrics are the first positional and may themselves be "--dialect": only the option
+/// arguments are scanned for the flag, as on main, where no scan exists.
+#[test]
+fn syllables_flag_scan_skips_the_lyrics_argument() {
+    let syl: serde_json::Value = serde_json::from_str(&chimera(&["syllables", "--dialect", "en"])).unwrap();
+    let texts: Vec<&str> = syl.as_array().unwrap().iter().map(|s| s["text"].as_str().unwrap()).collect();
+    assert_eq!(texts[0], "dialect");
+}

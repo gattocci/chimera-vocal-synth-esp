@@ -133,9 +133,10 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 Some("fi") => Lang::Fi,
                 Some(l) => return Err(format!("no front end for {l}: en, tr, es or fi")),
             };
-            let dialect = match args.iter().position(|x| x == "--dialect") {
+            // options start after the positionals: the lyrics argument may itself be "--dialect"
+            let dialect = match args.iter().enumerate().skip(3).find(|(_, x)| *x == "--dialect") {
                 None => None,
-                Some(i) => Some(render::spanish_dialect(
+                Some((i, _)) => Some(render::spanish_dialect(
                     args.get(i + 1).ok_or("--dialect needs neutro, rioplatense, or castellano")?,
                 )?),
             };
