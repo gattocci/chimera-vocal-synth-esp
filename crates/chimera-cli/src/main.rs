@@ -127,18 +127,26 @@ fn run(args: Vec<String>) -> Result<(), String> {
         ["diagnose", ..] => diagnose::run(&ctx, &args[1..]),
         ["syllables", text, ..] => {
             let lang = match args.get(2).map(String::as_str) {
-                None | Some("en") => Lang::En,
+                None => Lang::En,
+                // a dialect is Spanish, so the flag may stand in for the language positional
+                Some("--dialect") => Lang::Es,
+                Some("en") => Lang::En,
                 Some("tr") => Lang::Tr,
                 Some("es") => Lang::Es,
                 Some("fi") => Lang::Fi,
                 Some(l) => return Err(format!("no front end for {l}: en, tr, es or fi")),
             };
             // options start after the positionals: the lyrics argument may itself be "--dialect"
-            let dialect = match args.iter().enumerate().skip(3).find(|(_, x)| *x == "--dialect") {
-                None => None,
-                Some((i, _)) => Some(render::spanish_dialect(
-                    args.get(i + 1).ok_or("--dialect needs neutro, rioplatense, or castellano")?,
-                )?),
+            let first_option = if args.get(2).map(String::as_str) == Some("--dialect") { 2 } else { 3 };
+            // a dialect is Spanish; for en/tr/fi `--dialect` is ignored, not rejected
+            let dialect = match lang {
+                Lang::Es => match args.iter().enumerate().skip(first_option).find(|(_, x)| *x == "--dialect") {
+                    None => None,
+                    Some((i, _)) => Some(render::spanish_dialect(
+                        args.get(i + 1).ok_or("--dialect needs neutro, rioplatense, or castellano")?,
+                    )?),
+                },
+                _ => None,
             };
             render::sung_lyrics_dialect(text, lang, dialect).and_then(|s| serde_json::to_string(&s).map_err(|e| e.to_string())).map(|j| println!("{j}"))
         }

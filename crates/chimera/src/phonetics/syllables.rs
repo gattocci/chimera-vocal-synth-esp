@@ -449,6 +449,10 @@ fn lyric_tokens(text: &str, front_ends: &[&dyn FrontEnd]) -> Vec<Token> {
             for (k, f) in front_ends.iter().enumerate() {
                 if f.starts(c) && f.digit_suffix_recovery() && f.claims(&shorter) {
                     out.push(Token::Word(k, shorter));
+                    // the front end declined the whole token only because of its digits, so the
+                    // retry releases it from the digit on: "hola2mundo" is "hola" + "mundo", not
+                    // "hola" and the rest of the token swallowed by the bar set above
+                    barred[k] = first_digit;
                     i = first_digit;
                     break;
                 }

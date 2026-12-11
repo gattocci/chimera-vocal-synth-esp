@@ -268,3 +268,77 @@ fn digit_suffix_recovery_stays_in_the_spanish_front_end() {
     assert_eq!(hola2[1].nucleus.ipa, "a");
     assert_eq!(read("ni3", Lang::Es).len(), 1);
 }
+
+/// The retry releases the front end at the first digit, so the letters after a number are read:
+/// the retry must not swallow the rest of the token behind `barred`.
+#[test]
+fn the_digit_retry_does_not_hide_the_letters_after_it() {
+    use chimera::phonetics::mandarin::MandarinLexicon;
+    use chimera::phonetics::spanish::SpanishG2P;
+    use chimera::phonetics::syllables::{Lang, lyrics_in};
+
+    let es = SpanishG2P::new();
+    let read = |text: &str| -> Vec<String> {
+        lyrics_in(text, &es, &MandarinLexicon::new(), Lang::Es).into_iter().map(|s| s.text).collect()
+    };
+
+    // "hola2mundo" is "hola" + "mundo", not "hola" and the rest gone
+    assert_eq!(read("hola2mundo"), ["ho", "la", "mun", "do"]);
+    // a digit between two Spanish words keeps both ("pe-rro": the trill is the onset)
+    assert_eq!(read("gato2perro"), ["ga", "to", "pe", "rro"]);
+    // a run of digits is skipped and the word after it is read
+    assert_eq!(read("abc2def"), ["abc", "def"]);
+    // a lone consonant after the number is read by the front end, which has no syllable for it
+    // ("b" is not a Spanish word), so it adds nothing: the point is that "vid" and not just
+    // "co" survives, as on main
+    assert_eq!(read("covid19b"), ["co", "vid"]);
+    // and the plain trailing case still works (nothing follows the number)
+    assert_eq!(read("Hola2"), ["Ho", "la"]);
+}
+
+/// The plain-IPA falling diphthongs Spanish spells as two plain vowels (aire, oigo) are Spanish's
+/// own spelling. The other shared-language front ends spell their diphthongs with their own IPA
+/// (aɪ, ɑ̠i, eɪ, eu̝, ou̝, u̝i, aj, ...), so English, Turkish and Finnish can never hand the
+/// planner `ai`/`au`/`ei`/`eu`/`ou`/`ui` as one segment. This test holds the front ends; a
+/// hand-written note naming one for another language is a separate (documented) change from `main`.
+#[test]
+fn no_other_front_end_produces_the_plain_ipa_diphthongs_spanish_adds() {
+    use chimera::phonetics::english::EnglishG2P;
+    use chimera::phonetics::mandarin::MandarinLexicon;
+    use chimera::phonetics::spanish::SpanishG2P;
+    use chimera::phonetics::syllables::{Lang, WordSource, lyrics_in};
+    use std::io::Read;
+
+    const SPANISH_DIPHTHONGS: [&str; 6] = ["ai", "au", "ei", "eu", "ou", "ui"];
+
+    let mut en = EnglishG2P::new();
+    let path = format!("{}/../../public/data/cmudict.txt.gz", env!("CARGO_MANIFEST_DIR"));
+    let gz = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(&gz[..]).read_to_string(&mut text).unwrap();
+    en.load_dict(&text);
+    let zh = MandarinLexicon::new();
+
+    fn nuclei(text: &str, lang: Lang, g2p: &impl WordSource, zh: &MandarinLexicon) -> Vec<String> {
+        lyrics_in(text, g2p, zh, lang).into_iter().map(|s| s.nucleus.ipa).collect()
+    }
+
+    // English's diphthongs are its own IPA; nothing plain-IPA
+    let sample_en = "air aim aunt boy day flour eight eulogy out pout sue moon my eighth vowels";
+    for ipa in SPANISH_DIPHTHONGS {
+        assert!(!nuclei(sample_en, Lang::En, &en, &zh).contains(&ipa.to_string()), "english emitted {ipa}");
+    }
+    // Turkish spells what it has; it shares no Spanish diphthong spellings
+    let sample_tr = "ağır ay eğitim ince kişi köy kuş aile hava aykırı";
+    for ipa in SPANISH_DIPHTHONGS {
+        assert!(!nuclei(sample_tr, Lang::Tr, &en, &zh).contains(&ipa.to_string()), "turkish emitted {ipa}");
+    }
+    // Finnish has native diphthongs, spelled in its own IPA: none is a plain-IPA Spanish one
+    let sample_fi = "aina auttaa eivät euro luoti tai kauas siisti kieli koulu";
+    for ipa in SPANISH_DIPHTHONGS {
+        assert!(!nuclei(sample_fi, Lang::Fi, &en, &zh).contains(&ipa.to_string()), "finnish emitted {ipa}");
+    }
+    // ...while Spanish itself spells `aire` with a single `ai` nucleus
+    let es = SpanishG2P::new();
+    assert!(nuclei("aire", Lang::Es, &es, &zh).contains(&"ai".to_string()));
+}

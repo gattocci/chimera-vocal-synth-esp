@@ -3,7 +3,8 @@
 //! breaks and intonation.
 
 use super::syllables::WordSource;
-use super::{Intonation, Phrase, Segment};
+use super::{Intonation, Segment};
+pub use super::Phrase;
 use std::collections::HashMap;
 
 fn arpa(base: &str) -> Option<&'static str> {

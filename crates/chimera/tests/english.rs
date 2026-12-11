@@ -22,6 +22,15 @@ fn ipa(s: &[Segment]) -> String {
     s.iter().map(|x| x.ipa.as_str()).collect()
 }
 
+/// `Phrase` moved to `phonetics::Phrase`; the old `english::Phrase` path is re-exported so callers
+/// that named it keep compiling.
+#[test]
+fn the_english_phrase_path_still_names_the_shared_type() {
+    let old: Option<chimera::phonetics::english::Phrase> = None;
+    let shared: Option<chimera::phonetics::Phrase> = old;
+    assert!(shared.is_none());
+}
+
 #[test]
 fn dictionary_words_with_stress_and_allophones() {
     let p = &g2p().to_phrases("Hello world")[0];
