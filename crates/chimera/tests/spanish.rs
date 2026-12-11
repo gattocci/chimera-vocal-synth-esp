@@ -339,11 +339,11 @@ fn spanish_stops_are_not_aspirated() {
     let spanish = g2p().word("paso", false);
     assert_eq!(spanish[0].aspirated, Some(false));
     assert_eq!(aspiration(&spanish[..2]), Some(0.22));
-    // the durations repay a real aspiration only: the stressed vowel gets back the +20 ms after
-    // the aspirated stop, nothing after the unaspirated one
+    // the durations repay a real aspiration only: the English rule gives the stressed vowel back
+    // the +20 ms after any voiceless stop; the Spanish path withholds it after its unaspirated one
     let aspirated_pair = vec![Segment::new("p"), Segment { stress: Some(1), ..Segment::new("a") }];
-    let end = |segs: &[Segment]| plan_utterance(segs, &PlanOptions { body: "male".into(), t0: 0.05, ..Default::default() }).end;
-    assert!((end(&aspirated_pair) - end(&spanish[..2]) - 0.02).abs() < 1e-9);
+    let end = |segs: &[Segment], lang: Lang| plan_utterance(segs, &PlanOptions { body: "male".into(), t0: 0.05, lang, ..Default::default() }).end;
+    assert!((end(&aspirated_pair, Lang::En) - end(&spanish[..2], Lang::Es) - 0.02).abs() < 1e-9);
 }
 
 #[test]

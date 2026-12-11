@@ -230,17 +230,17 @@ pub(super) fn speech_durations(segs: &[Segment], info: impl Fn(&Segment) -> SegI
                     p *= 0.7;
                 }
                 let mut d = min + (inh - min) * p;
-                // aspiration after a voiceless stop eats into a stressed vowel's onset: give it
-                // back — keyed on whether that stop is aspirated (a Spanish one, unaspirated,
-                // takes nothing from the vowel, so there is nothing to repay)
+                // aspiration after a voiceless stop eats into a stressed vowel's onset: give it back
                 let pv = if i > 0 { Some(inf[i - 1]) } else { None };
-                // +20 ms repay after a voiceless stop. A Spanish-unaspirated stop (`aspirated ==
-                // Some(false)`, no `vot`) takes nothing and repays nothing; an explicit IPA `˭`
-                // (`aspirated == Some(false)`, `vot == Some(0.0)`) keeps main's +20 ms.
+                // +20 ms repay after a voiceless stop, as main has. Spanish is its own path: a
+                // Spanish-unaspirated stop (`aspirated == Some(false)`, no `vot`) takes nothing
+                // and repays nothing, while an explicit IPA `˭` (`vot == Some(0.0)`) keeps main's
+                // +20 ms. Every other language, and any JSON segment written before this rule
+                // (English, Turkish, Finnish, Mandarin), keeps the unconditional repay.
                 if stress > 0
                     && pv.is_some_and(|pv| pv.manner == Some(Manner::Stop)
                         && pv.voiced != Some(true)
-                        && (pv.aspirated != Some(false) || pv.vot == Some(0.0)))
+                        && (lang != Lang::Es || pv.aspirated != Some(false) || pv.vot == Some(0.0)))
                 {
                     d += 20.0;
                 }
