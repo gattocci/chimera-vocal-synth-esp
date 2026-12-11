@@ -566,3 +566,26 @@ fn the_cli_reads_spanish_lyrics_in_three_dialects() {
     assert!(stdout.contains("wrote"), "{stdout}");
     assert!(std::fs::read(format!("{stem}.wav")).unwrap().starts_with(b"RIFF"));
 }
+
+/// Precomputed syllables already carry their sounds, so `lang` and `dialect` are lyrics-only.
+/// Main read neither; a file with `"lang": "ko"` (or null) renders there and must render here.
+#[test]
+fn render_notes_reads_lang_and_dialect_only_for_lyrics() {
+    let syllables = serde_json::json!([{ "text": "na", "onset": [{ "ipa": "n" }], "nucleus": { "ipa": "a" }, "coda": [] }]);
+    for (name, lang) in [("ko", serde_json::json!("ko")), ("null", serde_json::Value::Null)] {
+        let melody = tmp(&format!("melody-syllables-{name}.json"));
+        let j = serde_json::json!({
+            "bpm": 120, "t0": 0, "lang": lang, "dialect": "us",
+            "notes": [[60, 1]], "syllables": syllables,
+        });
+        std::fs::write(&melody, j.to_string()).unwrap();
+        let stdout = chimera(&["render", "notes", &melody, &tmp(&format!("notes-syllables-{name}")), "male"]);
+        assert!(stdout.contains("1 notes"), "{name}: {stdout}");
+    }
+
+    // an English notes file may carry "dialect": "us"; it renders as on main
+    let melody = tmp("melody-en-dialect.json");
+    std::fs::write(&melody, r#"{"bpm": 120, "t0": 0, "lang": "en", "dialect": "us", "lyrics": "hello", "notes": [[60, 1], [62, 1]]}"#).unwrap();
+    let stdout = chimera(&["render", "notes", &melody, &tmp("notes-en-dialect"), "male"]);
+    assert!(stdout.contains("2 notes"), "{stdout}");
+}

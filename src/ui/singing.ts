@@ -446,7 +446,7 @@ export async function playTune(id: string, body: BodyMix, ready?: () => Promise<
   if (!notes.length) return false;
   const bpm = tune.bpm * st.tempo;
   const t0 = 0.35;
-  const plan = planSong(notes, { body, bpm, t0, vibrato: st.vibrato, lang: st.lang });
+  const plan = planSong(notes, { body, bpm, t0, vibrato: st.vibrato });
   hooks.onStart?.();
   const beat = 60 / bpm;
   let t = t0;
